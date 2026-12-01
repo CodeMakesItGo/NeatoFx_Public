@@ -7,6 +7,39 @@
 # ==============================================================================
 
 # ==============================================================================
+# FORGET ROUTER CREDENTIALS LEFT BY A NETWORKED BUILD
+# ==============================================================================
+# Wi-Fi details entered through the captive portal / Improv are saved in NVS,
+# and every build with no SSID in its YAML (the generic networked firmware AND
+# this one, `networks: []`) reads them from the same fixed key: 88491487
+# (WiFiComponent::start(), esphome/components/wifi/wifi_component.cpp). A USB
+# or OTA flash never touches NVS, so a unit moved from networked to standalone
+# kept hunting for its old router — restarting the radio every few seconds,
+# which stalls AP clients and times out web-UI firmware uploads (HTTP 408).
+# Standalone has no portal, so anything stored there is always stale: delete it
+# before Wi-Fi starts (Wi-Fi sets up at priority 250; preferences are already
+# open). 88491488 is the matching fast-connect record. Other NVS data —
+# Device ID, motor type, restored globals — is left alone.
+esphome:
+  includes:
+    - <nvs.h>
+  on_boot:
+    - priority: 800
+      then:
+        - lambda: |-
+            nvs_handle_t h;
+            if (nvs_open("esphome", NVS_READWRITE, &h) != ESP_OK) return;
+            bool erased = false;
+            for (const char *key : {"88491487", "88491488"}) {
+              if (nvs_erase_key(h, key) == ESP_OK) erased = true;
+            }
+            if (erased) {
+              nvs_commit(h);
+              ESP_LOGW("standalone", "Forgot router credentials saved by a networked build");
+            }
+            nvs_close(h);
+
+# ==============================================================================
 # NETWORK CONFIGURATION - STANDALONE MODE (AP ONLY)
 # ==============================================================================
 wifi:

@@ -154,7 +154,12 @@ cover:
     stop_action:
       - script.execute: motor_stop_requested
 
-    # Position: from the limit switches, or the encoder for a winch.
+    # Position: from the closed limit (SW2), or the encoder for a winch.
+    # Closed only while SW2 is tripped; anything else is Open — the usual
+    # door-with-one-sensor behaviour, and the only way HA ever sees the door
+    # open again when no SW1 is fitted (returning {} kept the last state, so
+    # the cover stuck on Closed). "Tripped" honours Limit Switches NC Mode:
+    # with NC end-stops the raw sensor is ON at rest and OFF at the limit.
     lambda: |-
       if (id(motor_type).current_option() == "Winch") {
         if (!id(winch_home_set)) return {};
@@ -162,9 +167,8 @@ cover:
         if (id(winch_calibrated) && id(winch_count_global) >= id(winch_max_count)) return COVER_OPEN;
         return {};
       }
-      if (id(limit_open).state)   return COVER_OPEN;
-      if (id(limit_closed).state) return COVER_CLOSED;
-      return {};
+      const bool at_closed = id(limits_nc_mode) ? !id(limit_closed).state : id(limit_closed).state;
+      return at_closed ? COVER_CLOSED : COVER_OPEN;
 
 # ==============================================================================
 # NUMBER CONTROLS
