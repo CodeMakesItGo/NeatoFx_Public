@@ -6,7 +6,7 @@
       "chipFamily": "ESP32",
       "ota": {
         "path": "https://github.com/CodeMakesItGo/NeatoFx_Public/releases/download/v3.2.0/target-lcd-v3.2.0.bin",
-        "md5": "00000000000000000000000000000000",
+        "md5": "a1f8f841ac3165fe7e7c1b683511f050",
         "summary": "First release on this hardware's own update channel \u2014 written by tools/release.py"
       }
     }

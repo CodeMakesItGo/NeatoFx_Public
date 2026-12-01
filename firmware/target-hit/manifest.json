@@ -6,7 +6,7 @@
       "chipFamily": "ESP32",
       "ota": {
         "path": "https://github.com/CodeMakesItGo/NeatoFx_Public/releases/download/v3.2.0/target-hit-v3.2.0.bin",
-        "md5": "00000000000000000000000000000000",
+        "md5": "22e027071d1a3f62fd21735697f6bd98",
         "summary": "First release on this hardware's own update channel \u2014 written by tools/release.py"
       }
     }
