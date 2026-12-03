@@ -288,8 +288,12 @@ binary_sensor:
     name: "Hit Button"
     id: hit_button_input
     device_class: "motion"
+    # No delayed_on: a nerf dart only closes the contact for a few ms, and it
+    # bounces — delayed_on needs the contact held closed WITHOUT a break for the
+    # whole window, so 10ms swallowed light/glancing hits. The first LOW edge
+    # now counts. delayed_off keeps contact bounce on release from producing a
+    # second press, and run_hit_script (mode: single) + cooldown block repeats.
     filters:
-      - delayed_on: 10ms    # debounce the mechanical contact
       - delayed_off: 50ms
     on_press:
       - logger.log: "Hit button pressed - firing hit script"
