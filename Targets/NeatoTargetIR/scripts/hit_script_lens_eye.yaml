@@ -1,0 +1,79 @@
+# ==============================================================================
+# TARGET HIT SCRIPTS - LENS EYE variant (LCD face only)
+# ==============================================================================
+# Drop-in replacement for scripts/hit_script.yaml. In main_lcd.yaml swap the include:
+#
+#   packages:
+#     #hit_script: !include scripts/hit_script.yaml            # standard hit
+#     hit_script: !include scripts/hit_script_lens_eye.yaml    # camera-lens eye
+#
+# Include EXACTLY ONE hit script — they all define the same script ids
+# (target_hit_script, gnd_pulse, target_disable_apply, target_enable_apply).
+#
+# REQUIRES boards/rev3_lcd_1_1.yaml: this file replaces that board's display
+# lambda (`!extend lcd_display`) and removes its "LCD Hit Effect" select, which
+# this face ignores — it always closes its aperture instead.
+#
+# BEHAVIOR
+#   The hit itself is the STANDARD hit, unchanged — this file pulls in
+#   scripts/hit_script.yaml as a package and only swaps the LCD face for a
+#   camera-lens eye, the eye of the NeatoFx robot:
+#     idle -> black lens, grey barrel ring, white glare on the glass. Every few
+#             seconds a sparkle sweeps along the glare streak (the glimmer).
+#     hit  -> a 7-blade iris snaps shut, stays shut while hit_processing is
+#             true (hit display + cooldown), then eases back open.
+#
+#   The drawing is in scripts/lcd_faces/lens_eye.h — plain display primitives,
+#   no bitmaps. The full face is painted once; animation frames redraw only the
+#   region that moves, so the LCD never forces a full-frame SPI flush (the one
+#   that stalls the LED animation). Between sparkles nothing is redrawn at all.
+#
+# TUNING
+#   Colours, sizes and timings are the constants at the top of
+#   scripts/lcd_faces/lens_eye.h.
+# ==============================================================================
+
+packages:
+  # The standard hit, as-is (LED effects, relay, GND switch, servo, cooldown).
+  standard_hit: !include hit_script.yaml
+
+esphome:
+  includes:
+    - scripts/lcd_faces/lens_eye.h
+
+# ==============================================================================
+# LCD FACE - lens eye
+# ==============================================================================
+display:
+  - id: !extend lcd_display
+    lambda: |-
+      // DISABLED — blank once and hold black ("Target Enabled" switch), same
+      // as the stock face. Re-enabling repaints the whole eye.
+      static bool last_enabled = true;
+      if (!id(target_enabled)) {
+        if (last_enabled) {
+          it.fill(Color(0, 0, 0));
+          last_enabled = false;
+        }
+        return;
+      }
+      bool reenabled = !last_enabled;
+      last_enabled = true;
+
+      lens_eye::frame(it, id(hit_processing), reenabled, millis());
+
+# The display ticks every 100 ms. While the iris or the sparkle is moving, tick
+# it every 40 ms as well so the animation runs smoothly. When nothing moves,
+# this does nothing.
+interval:
+  - interval: 40ms
+    then:
+      - if:
+          condition:
+            lambda: 'return lens_eye::animating();'
+          then:
+            - component.update: lcd_display
+
+# Drop the LCD board's "LCD Hit Effect" select — the lens face ignores it.
+select:
+  - id: !remove lcd_hit_effect_select

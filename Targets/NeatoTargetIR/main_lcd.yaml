@@ -81,8 +81,9 @@ packages:
 
   # Hit behavior — include EXACTLY ONE (they define the same script ids).
   # hit_script.yaml carries every general style, chosen at runtime (Hit Style,
-  # Relay Mode, GND Effect). The other two are LCD-face specials.
+  # Relay Mode, GND Effect). The others are LCD-face specials.
   hit_script: !include scripts/hit_script.yaml                # general styles
+  #hit_script: !include scripts/hit_script_lens_eye.yaml     # standard hit, camera-lens eye face: glimmers, aperture closes on hit
   #hit_script: !include scripts/hit_script_fan_mister.yaml   # fan icon, 2nd hit on the water drop = mister
   #hit_script: !include scripts/hit_script_curtain.yaml      # Home Assistant only: sun when the HA curtain is open, moon when closed
 

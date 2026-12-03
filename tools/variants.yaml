@@ -47,6 +47,8 @@ devices:
         fpp_file: integrations/target_fpp.yaml
       hit_fan_mister:           # fan icon; 2nd hit on the water drop = mister
         hit_script: scripts/hit_script_fan_mister.yaml
+      hit_lens_eye:             # camera-lens eye; aperture closes on hit
+        hit_script: scripts/hit_script_lens_eye.yaml
       hit_curtain:              # sun / moon mirroring a Home Assistant cover
         config: configs/home_assistant.yaml
         hit_script: scripts/hit_script_curtain.yaml
