@@ -87,6 +87,25 @@ script:
           else if (t == "Winch")           id(winch_reel_in_script).execute();
           else if (t == "Pulse")           id(pulse_b_script).execute();
 
+  # Cover Open / Close (Home Assistant, web UI). Same as Input 1 / Input 2,
+  # except a Linear Actuator in Toggle mode, where Input 1 alternates and
+  # Input 2 only stops: the cover names a direction, so it gets that direction.
+  - id: motor_cover_open
+    mode: restart
+    then:
+      - lambda: |-
+          if (id(motor_type).current_option() == "Linear Actuator" &&
+              id(la_mode).current_option() == "Toggle") id(la_toggle_open).execute();
+          else id(motor_forward_start).execute();
+
+  - id: motor_cover_close
+    mode: restart
+    then:
+      - lambda: |-
+          if (id(motor_type).current_option() == "Linear Actuator" &&
+              id(la_mode).current_option() == "Toggle") id(la_toggle_close).execute();
+          else id(motor_reverse_start).execute();
+
   # Input 1 / Input 2 release. Hold-to-run types stop; Pulse finishes its pulse.
   - id: input_released
     mode: restart

@@ -31,7 +31,8 @@
 # move runs with the same ramp until its own limit switch or its Extend /
 # Retract Time (no cooldown), then turns off and STAYS until the next Input 1. Input 2
 # (or Stop / Cancel) stops a move; the next Input 1 still goes the other way.
-# Input 1 during a move reverses it. The next direction is saved, so a restart
+# Input 1 during a move reverses it. The cover (HA / web UI) Open and Close
+# always extend / retract instead. The next direction is saved, so a restart
 # remembers whether the door is open or closed — and when a limit switch is
 # already active it decides instead: SW2 (closed end) active -> extend, SW1
 # (open end) active -> retract, so a closed sensor never blocks the open.
@@ -117,6 +118,34 @@ globals:
     restore_value: no
     initial_value: '0'
 
+  # Door position the cover reports: 0 = closed, 0.5 = somewhere between
+  # (moving, stopped part-way, or not known yet), 1 = open. Set when a move
+  # ends — at a limit switch, the actuator's end stop, or its time — and saved,
+  # so a restart keeps it. A limit switch that is active wins over it (cover).
+  - id: door_pos
+    type: float
+    restore_value: yes
+    initial_value: '0.5'
+
+  # End-stop detector (see the interval below). la_endstop_hit is the latched
+  # "actuator reached its built-in end stop" for the current move/stage; the
+  # rest is the detector's sample window.
+  - id: la_endstop_hit
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: la_rip_buf
+    type: std::array<float, 20>
+    restore_value: no
+  - id: la_rip_n
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: la_rip_key
+    type: int
+    restore_value: no
+    initial_value: '-1'
+
   # 0 = idle, 1 = extending, 2 = reached open limit, 3 = retracting,
   # 4 = reached closed limit, 5 = cooldown. Drives the "Cycle Phase" text sensor and the
   # transition logging.
@@ -173,6 +202,67 @@ number:
     unit_of_measurement: "ms"
     icon: "mdi:timer-pause-outline"
 
+  # End-stop detection. A brushed actuator's current ripples while it moves and
+  # goes flat when its built-in end stop cuts the motor (the level barely drops:
+  # a driven BTN8962 bridge reads ~1.8 A idle). When the driven side's spread
+  # (standard deviation over the last 1 s) falls below this, the move is at its
+  # end: motor off, door marked open/closed. Measured on a test actuator:
+  # ~0.15 A moving, ~0.02-0.03 A at the end stop. 0 = off (time / switches only).
+  - platform: template
+    name: "End Stop Ripple"
+    id: la_ripple_threshold
+    min_value: 0
+    max_value: 0.5
+    step: 0.01
+    initial_value: 0.06
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "A"
+    icon: "mdi:sine-wave"
+
+# ==============================================================================
+# END-STOP DETECTOR
+# ==============================================================================
+# Every 50 ms while an extend/retract is actually driving (la_phase 1 or 3),
+# sample the driven H-bridge side's current (Output A = R_IS while opening,
+# Output B = L_IS while closing). Skip the start-up surge and ramp, then once a
+# full 1 s window is in, latch la_endstop_hit when its standard deviation is
+# under "End Stop Ripple". linear_move / linear_cycle treat that exactly like
+# that direction's limit switch.
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          const int ph = id(la_phase);
+          const bool driving = id(motor_running) && (ph == 1 || ph == 3) &&
+                               id(motor_type).current_option() == "Linear Actuator";
+          if (!driving || id(la_endstop_hit)) { id(la_rip_key) = -1; return; }
+          if (ph != id(la_rip_key)) { id(la_rip_key) = ph; id(la_rip_n) = 0; }
+          const float thr = id(la_ripple_threshold).state;
+          if (!(thr > 0.0f)) return;
+
+          const int n = id(la_rip_n)++;
+          // Skip at least 1 s, and the whole ramp plus 0.5 s if that is longer.
+          const int skip = std::max(20, (int) ((id(motor_ramp_ms).state + 500.0f) / 50.0f));
+          if (n < skip) return;
+          const float a = (ph == 1) ? id(motor_current_forward_raw).state
+                                    : id(motor_current_reverse_raw).state;
+          auto &buf = id(la_rip_buf);
+          buf[(n - skip) % 20] = a;
+          if (n - skip < 19) return;   // window not full yet
+
+          float mean = 0.0f;
+          for (float v : buf) mean += v;
+          mean /= 20.0f;
+          float var = 0.0f;
+          for (float v : buf) var += (v - mean) * (v - mean);
+          const float sd = sqrtf(var / 20.0f);
+          if (sd < thr) {
+            id(la_endstop_hit) = true;
+            ESP_LOGI("linear_act", "End stop reached while %s: ripple %.3f A < %.2f A (mean %.2f A)",
+                     ph == 1 ? "opening" : "closing", sd, thr, mean);
+          }
+
 # ==============================================================================
 # LINEAR MODE
 # ==============================================================================
@@ -225,6 +315,16 @@ text_sensor:
     update_interval: 200ms
     icon: "mdi:timeline-clock"
     lambda: |-
+      // Toggle (doors) speaks in door terms; Cycle keeps actuator terms.
+      if (id(la_mode).current_option() == "Toggle") {
+        switch (id(la_phase)) {
+          case 1:  return {"Opening"};
+          case 2:  return {"Open"};
+          case 3:  return {"Closing"};
+          case 4:  return {"Closed"};
+          default: return {"Idle"};
+        }
+      }
       switch (id(la_phase)) {
         case 1:  return {"Extending"};
         case 2:  return {"Reached open limit"};
@@ -272,13 +372,40 @@ script:
                 else if (at_open && !at_closed) id(la_move_extend) = false;
                 else                            id(la_move_extend) = id(la_toggle_extend_next);
                 id(la_toggle_extend_next) = !id(la_move_extend);
-                ESP_LOGI("linear_act", "Linear toggle: %s%s", id(la_move_extend) ? "extend" : "retract",
+                ESP_LOGI("linear_act", "Linear toggle: %s%s", id(la_move_extend) ? "opening" : "closing",
                          (at_closed != at_open) ? " (from the limit switch)" : "");
             - script.stop: linear_cycle
             - script.execute: linear_move
           else:
             - script.stop: linear_move
             - script.execute: linear_cycle
+
+  # ---------------------------------------------------------------------------
+  # la_toggle_open / la_toggle_close  (Toggle mode: cover Open / Close)
+  # The cover's buttons (Home Assistant, the web UI) name a direction, so they
+  # get one: Open always extends, Close always retracts — unlike Input 1, which
+  # alternates, and Input 2, which only stops. Each sets the saved toggle so the
+  # next Input 1 goes the other way. Thin launchers, same as la_forward_start.
+  # ---------------------------------------------------------------------------
+  - id: la_toggle_open
+    mode: restart
+    then:
+      - lambda: |-
+          id(la_move_extend)        = true;
+          id(la_toggle_extend_next) = false;
+          ESP_LOGI("linear_act", "Linear toggle: opening (cover open)");
+      - script.stop: linear_cycle
+      - script.execute: linear_move
+
+  - id: la_toggle_close
+    mode: restart
+    then:
+      - lambda: |-
+          id(la_move_extend)        = false;
+          id(la_toggle_extend_next) = true;
+          ESP_LOGI("linear_act", "Linear toggle: closing (cover close)");
+      - script.stop: linear_cycle
+      - script.execute: linear_move
 
   # ---------------------------------------------------------------------------
   # linear_move  (Toggle mode)
@@ -295,9 +422,13 @@ script:
                                                                  : id(la_retract_time).state) * 1000.0f);
           id(la_fwd_blocked)    = false;
           id(la_rev_blocked)    = false;
+          id(la_endstop_hit)    = false;
+          id(la_rip_n)          = 0;
+          id(la_rip_key)        = -1;
           id(la_phase)          = 0;
           id(current_direction) = id(la_move_extend);
           id(motor_running)     = true;
+          id(door_pos)          = 0.5f;   // moving: neither end until this move ends
       - output.turn_off: motor_r_en
       - output.turn_off: motor_l_en
       - output.set_level:
@@ -316,7 +447,7 @@ script:
                 bool forward = id(la_move_extend);
 
                 bool raw = forward ? id(limit_open).state : id(limit_closed).state;
-                bool hit = id(limits_nc_mode) ? !raw : raw;
+                bool hit = (id(limits_nc_mode) ? !raw : raw) || id(la_endstop_hit);
                 if (hit) {
                   if (forward) id(la_fwd_blocked) = true;
                   else         id(la_rev_blocked) = true;
@@ -326,10 +457,12 @@ script:
                 int phase = forward ? (blocked ? 2 : 1) : (blocked ? 4 : 3);
                 if (phase != id(la_phase)) {
                   switch (phase) {
-                    case 1: ESP_LOGI("linear_act", "Linear: extending"); break;
-                    case 2: ESP_LOGI("linear_act", "Linear: SW1 (open end) reached — move complete"); break;
-                    case 3: ESP_LOGI("linear_act", "Linear: retracting"); break;
-                    case 4: ESP_LOGI("linear_act", "Linear: SW2 (closed end) reached — move complete"); break;
+                    case 1: ESP_LOGI("linear_act", "Linear toggle: opening"); break;
+                    case 2: ESP_LOGI("linear_act", "Linear toggle: %s reached — door open",
+                                     id(la_endstop_hit) ? "end stop" : "SW1"); break;
+                    case 3: ESP_LOGI("linear_act", "Linear toggle: closing"); break;
+                    case 4: ESP_LOGI("linear_act", "Linear toggle: %s reached — door closed",
+                                     id(la_endstop_hit) ? "end stop" : "SW2"); break;
                   }
                   id(la_phase) = phase;
                 }
@@ -343,6 +476,7 @@ script:
                   id(motor_r_en)->turn_off();
                   id(motor_l_en)->turn_off();
                   id(la_move_ms) = 0;
+                  id(door_pos)   = forward ? 1.0f : 0.0f;
                   return;
                 }
 
@@ -359,7 +493,12 @@ script:
                 id(motor_r_en)->turn_on();
                 id(motor_l_en)->turn_on();
             - delay: 20ms
-      - lambda: 'id(la_phase) = 0;'
+      # Ran its full time (a limit or the end stop already set door_pos): a
+      # full-length move counts as reaching that end. Stop / Cancel kill this
+      # script before here, leaving door_pos at 0.5.
+      - lambda: |-
+          id(la_phase) = 0;
+          if (id(la_move_ms) != 0) id(door_pos) = id(la_move_extend) ? 1.0f : 0.0f;
       - logger.log:
           level: INFO
           format: "Linear: move complete — motor off until the next Input 1"
@@ -388,6 +527,10 @@ script:
           id(motor_ramp_step)   = 0;
           id(current_direction) = true;
           id(motor_running)     = true;
+          id(la_endstop_hit)    = false;
+          id(la_rip_n)          = 0;
+          id(la_rip_key)        = -1;
+          id(door_pos)          = 0.5f;
       - output.turn_off: motor_r_en
       - output.turn_off: motor_l_en
       - output.set_level:
@@ -417,9 +560,17 @@ script:
                 };
                 auto next_stage = [&](int stage, int phase, const char *why) {
                   all_off();
+                  // Where the door ends up: open after the extend, closed after
+                  // the retract, in between while the retract runs.
+                  if (id(la_stage) == 0) id(door_pos) = 1.0f;
+                  if (stage == 2)        id(door_pos) = 0.5f;
+                  if (id(la_stage) == 2) id(door_pos) = 0.0f;
                   id(la_stage)       = stage;
                   id(la_cycle_start) = now;
                   id(la_phase)       = phase;
+                  id(la_endstop_hit) = false;
+                  id(la_rip_n)       = 0;
+                  id(la_rip_key)     = -1;
                   if (why) ESP_LOGI("linear_act", "Linear: %s", why);
                 };
                 auto hit = [&](bool raw) { return id(limits_nc_mode) ? !raw : raw; };
@@ -433,6 +584,7 @@ script:
                   case 0:  // EXTEND — until SW1 or Extend Time
                     if (hit(id(limit_open).state)) { next_stage(1, 5, "SW1 (open end) reached — cooldown"); break; }
                     if (el >= id(la_extend_ms))    { next_stage(1, 5, "extend time done — cooldown"); break; }
+                    if (id(la_endstop_hit))        { next_stage(1, 5, "end stop (open end) reached — cooldown"); break; }
                     if (id(la_phase) != 1) { id(la_phase) = 1; ESP_LOGI("linear_act", "Linear: extending"); }
                     id(current_direction) = true;
                     id(motor_lpwm)->set_level(0.0f);
@@ -449,6 +601,7 @@ script:
                   case 2:  // RETRACT — until SW2 or Retract Time
                     if (hit(id(limit_closed).state)) { next_stage(3, 0, "SW2 (closed end) reached — cycle complete"); break; }
                     if (el >= id(la_retract_ms))     { next_stage(3, 0, "retract time done — cycle complete"); break; }
+                    if (id(la_endstop_hit))          { next_stage(3, 0, "end stop (closed end) reached — cycle complete"); break; }
                     id(current_direction) = false;
                     id(motor_rpwm)->set_level(0.0f);
                     id(motor_lpwm)->set_level(level);
@@ -511,6 +664,7 @@ script:
                       id(current_direction) = false;
                       id(motor_running)     = true;
                       id(motor_ramp_step)   = 0;
+                      id(door_pos)          = 0.5f;   // jogging: closed only once SW2 says so
                   - output.turn_on: motor_r_en
                   - output.turn_on: motor_l_en
                   - output.set_level:

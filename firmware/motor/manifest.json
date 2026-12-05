@@ -7,7 +7,7 @@
       "ota": {
         "path": "https://github.com/CodeMakesItGo/NeatoFx_Public/releases/download/v3.2.0/motor-v3.2.0.bin",
         "md5": "07b8225f4225ec25d3ea1bfdb58e18a2",
-        "summary": "Shared runtime identity package: Source Address plus a Motor Name sensor, and no build-time id substitution"
+        "summary": "Door position (0/50/100%) in Home Assistant; linear actuators stop at their built-in end stop; Toggle Open/Close buttons always open/close; SW1/SW2 show On/Off"
       }
     }
   ]

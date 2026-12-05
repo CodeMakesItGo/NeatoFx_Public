@@ -135,7 +135,7 @@ binary_sensor:
       allow_other_uses: true   # also read by the winch encoder (boards/common/winch.yaml)
     name: "SW1"
     id: limit_open
-    device_class: opening
+    # No device_class: "opening" made HA show "Open" while the switch is active. Plain On/Off = active/inactive.
     filters:
       - delayed_on: 20ms
     on_press:
@@ -152,6 +152,13 @@ binary_sensor:
           then:
             - logger.log: "Open limit SW1 (NC): stopping motor"
             - script.execute: motor_stop_script
+    # Linear Actuator: the door is at the open end, whatever the saved toggle
+    # says, so the next Input 1 closes and the saved position is Open. Synced
+    # on every SW1 activation.
+    on_state:
+      - lambda: |-
+          if (id(motor_type).current_option() != "Linear Actuator") return;
+          if (id(limits_nc_mode) ? !x : x) { id(la_toggle_extend_next) = false; id(door_pos) = 1.0f; }
 
   # ---------------------------------------------------------------------------
   # SW2 — closed / reverse end limit switch (blocks reverse / direction 2).
@@ -166,7 +173,7 @@ binary_sensor:
       allow_other_uses: true   # also read by the winch encoder (boards/common/winch.yaml)
     name: "SW2"
     id: limit_closed
-    device_class: opening
+    # No device_class: "opening" made HA show "Open" while the switch is active (door at the closed limit). Plain On/Off = active/inactive.
     filters:
       - delayed_on: 20ms
     on_press:
@@ -183,6 +190,13 @@ binary_sensor:
           then:
             - logger.log: "Closed limit SW2 (NC): stopping motor"
             - script.execute: motor_stop_script
+    # Linear Actuator: the door is closed, whatever the saved toggle says (e.g.
+    # it thought it was mid-retract), so the next Input 1 opens and the saved
+    # position is Closed. Synced on every SW2 activation.
+    on_state:
+      - lambda: |-
+          if (id(motor_type).current_option() != "Linear Actuator") return;
+          if (id(limits_nc_mode) ? !x : x) { id(la_toggle_extend_next) = true; id(door_pos) = 0.0f; }
 
   # ---------------------------------------------------------------------------
   # Input 1 (${input1_pin}) — what it does depends on Motor Type (drives.yaml).

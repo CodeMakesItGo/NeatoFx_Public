@@ -39,7 +39,7 @@ packages:
 substitutions:
   # Project Information
   project_name: "NeatoFX.Motor"
-  project_version: "3.2.0"
+  project_version: "3.2.1"
 
 # ==============================================================================
 # GLOBAL VARIABLES
@@ -142,24 +142,39 @@ cover:
     id: wench_motor
     device_class: gate
     optimistic: false
+    # Reports a position so Home Assistant greys out Open at 100 % (it only
+    # greys Close for a position-less cover) and shows the percentage.
+    has_position: true
 
+    # motor_cover_open/close (drives.yaml) = Input 1 / Input 2, except a
+    # Toggle-mode linear actuator, where they force extend / retract.
     open_action:
-      - script.execute: motor_forward_start
+      - script.execute: motor_cover_open
 
     close_action:
-      - script.execute: motor_reverse_start
+      - script.execute: motor_cover_close
 
     # An operator Stop (web UI Stop button, Home Assistant) — unlike a limit
     # switch or an input release, it also cancels a running linear cycle.
     stop_action:
       - script.execute: motor_stop_requested
 
-    # Position: from the closed limit (SW2), or the encoder for a winch.
-    # Closed only while SW2 is tripped; anything else is Open — the usual
-    # door-with-one-sensor behaviour, and the only way HA ever sees the door
-    # open again when no SW1 is fitted (returning {} kept the last state, so
-    # the cover stuck on Closed). "Tripped" honours Limit Switches NC Mode:
-    # with NC end-stops the raw sensor is ON at rest and OFF at the limit.
+    # HA's position slider: there is no travel tracking, so a target above the
+    # current position opens fully and one below closes fully.
+    position_action:
+      - lambda: |-
+          if (pos > id(wench_motor).position) id(motor_cover_open).execute();
+          else if (pos < id(wench_motor).position) id(motor_cover_close).execute();
+
+    # Position: 0 % closed, 100 % open, 50 % somewhere between.
+    #   Winch            — from the encoder (unchanged).
+    #   Active switch    — SW2 = 0 %, SW1 = 100 %, live, for every type.
+    #   Linear Actuator  — otherwise door_pos (linear_act.yaml): set when a
+    #                      move ends at a switch, the end stop or its time.
+    #   DC / AC          — otherwise 50 %: no way to know, and 50 % keeps both
+    #                      HA buttons usable (100 % would grey Open on a door
+    #                      stopped part-way with no SW1).
+    # "Active" honours Limit Switches NC Mode.
     lambda: |-
       if (id(motor_type).current_option() == "Winch") {
         if (!id(winch_home_set)) return {};
@@ -168,7 +183,11 @@ cover:
         return {};
       }
       const bool at_closed = id(limits_nc_mode) ? !id(limit_closed).state : id(limit_closed).state;
-      return at_closed ? COVER_CLOSED : COVER_OPEN;
+      const bool at_open   = id(limits_nc_mode) ? !id(limit_open).state   : id(limit_open).state;
+      if (at_closed && !at_open) return COVER_CLOSED;
+      if (at_open && !at_closed) return COVER_OPEN;
+      if (id(motor_type).current_option() == "Linear Actuator") return id(door_pos);
+      return 0.5f;
 
 # ==============================================================================
 # NUMBER CONTROLS
@@ -270,6 +289,8 @@ text_sensor:
       }
       if (t == "Linear Actuator" && id(la_phase) == 5) return {"Cooldown"};
       if (!id(motor_running)) return {"Stopped"};
+      if (t == "Linear Actuator" && id(la_mode).current_option() == "Toggle")
+        return {id(current_direction) ? "Opening" : "Closing"};
       if (id(current_direction)) return {"Forward"};
       return {"Reverse"};
 
