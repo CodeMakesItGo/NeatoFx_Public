@@ -9,3 +9,10 @@
 # Shared base packages — common to all NEATO-FX devices
 packages:
   standalone_base: !include ../../../_shared/standalone_base.yaml
+
+# No-op stub so run_hit_script (main.yaml) can call esphome_hit_script in every
+# config; the real Home Assistant event lives in configs/home_assistant.yaml.
+script:
+  - id: esphome_hit_script
+    mode: parallel
+    then: []

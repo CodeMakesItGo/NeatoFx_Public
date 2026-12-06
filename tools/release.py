@@ -52,6 +52,7 @@ PRODUCTS = {
     "target-lcd": "target_lcd",
     "target-hit": "target_hit",
     "target-hologram": "target_hologram",
+    "golf": "golf",
 }
 
 # Everything the shipped products actually resolve. Nothing in this repo

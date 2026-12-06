@@ -51,6 +51,8 @@ substitutions:
   name: golf
   friendly_name: "NeatoFx Golf"
   runtime_name_label: "Golf Name"
+  # Firmware update channel: firmware/<update_channel>/manifest.json
+  update_channel: golf
 
 # ==============================================================================
 # EXTERNAL PACKAGES
@@ -62,11 +64,13 @@ packages:
   # - For Rev 3.x targets uncomment the next line
   board: !include boards/rev3.yaml
 
-  # Change this manually when changing golf_type:
-  # - For standalone: uncomment the next line
+  # Network mode — uncomment exactly ONE:
+  # - Standalone (device runs its own AP, no router)
   #config: !include configs/standalone.yaml
-  # - For networked: uncomment the next two lines
-  config: !include configs/networked.yaml
+  # - No-HA LAN (router present, no Home Assistant server)
+  #config: !include configs/networked.yaml
+  # - Home Assistant (router + HA server; fires esphome.golf-hit events)
+  config: !include configs/home_assistant.yaml
 
   # Falcon Player Packages (only for networked golf devices)
   # Uncomment BOTH lines below to enable FPP support
@@ -86,8 +90,8 @@ script:
       - script.execute: target_hit_script
       # Uncomment the next line when FPP package is enabled above
       #- script.execute: fpp_start_playlist
-      # Uncomment the next line when you want the target to send an ESPHome event to Home Assistant server
-      #- script.execute: esphome_hit_script
+      # Home Assistant esphome.golf-hit event (a no-op stub in networked/standalone)
+      - script.execute: esphome_hit_script
 
 
 # ==============================================================================

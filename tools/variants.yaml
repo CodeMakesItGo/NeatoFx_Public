@@ -128,7 +128,11 @@ devices:
     path: Golf/NeatoGolf/main.yaml
     label: "Neato Golf"
     variants:
-      default: {}   # rev3 + standalone
+      default: {}   # rev3 + home_assistant
+      standalone:
+        config: configs/standalone.yaml
+      lan_no_ha:
+        config: configs/networked.yaml
       networked_fpp:
         config: configs/networked.yaml
         fpp_file: integrations/golf_fpp.yaml

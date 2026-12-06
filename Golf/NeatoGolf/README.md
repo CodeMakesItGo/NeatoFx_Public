@@ -90,12 +90,15 @@ Each target features infrared detection, dazzling LED effects, relay outputs for
 
 2. Edit `main.yaml`:
    ```yaml
-   # Choose operating mode:
-   # For standalone (default):
-   config: !include configs/standalone.yaml
+   # Choose operating mode (exactly one active):
+   # Standalone — device runs its own AP, no router:
+   #config: !include configs/standalone.yaml
 
-   # For networked (with Home Assistant):
+   # No-HA LAN — router present, no Home Assistant server:
    #config: !include configs/networked.yaml
+
+   # Home Assistant (default) — router + HA server, fires esphome.golf-hit:
+   config: !include configs/home_assistant.yaml
    ```
 
 3. For networked mode, create `configs/secrets.yaml`:

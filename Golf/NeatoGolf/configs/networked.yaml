@@ -1,9 +1,12 @@
 # ==============================================================================
-# NETWORKED GOLF CONFIGURATION
+# NETWORKED GOLF CONFIGURATION  (No-HA LAN mode)
 # ==============================================================================
-# This configuration sets up a golf device in networked mode with Home Assistant
-# integration. In networked mode, the golf communicates with a central controller
-# and can be managed through Home Assistant or other ESPHome-compatible systems.
+# Joins a WiFi router but expects NO Home Assistant server (internet optional).
+# The golf target is controlled from its web UI (and FPP, if enabled).
+#
+# Use this when:      router present, no HA server
+# Use home_assistant.yaml instead when: a Home Assistant server is on the LAN
+# Use standalone.yaml instead when:      device runs its own AP (no router)
 # ==============================================================================
 
 # Shared base packages — common to all NEATO-FX devices
@@ -11,53 +14,39 @@ packages:
   networked_base: !include ../../../_shared/networked_base.yaml
   network_sensors: !include ../../../_shared/network_sensors.yaml
 
+# Serial provisioning (Made for ESPHome requirement)
+improv_serial:
+
 # ==============================================================================
 # DASHBOARD IMPORT - Made for ESPHome
 # ==============================================================================
-dashboard_import:
-  package_import_url: github://CodeMakesItGo/NeatoFx_Public/Golf/NeatoGolf/main.yaml@main
-  import_full_config: true
-
-# Serial provisioning (Made for ESPHome requirement)
-improv_serial:
+# dashboard_import requires the api: component, which is removed in No-HA LAN
+# mode (see below). It is active in configs/home_assistant.yaml.
+#dashboard_import:
+#  package_import_url: github://CodeMakesItGo/NeatoFx_Public/Golf/NeatoGolf/main.yaml@main
+#  import_full_config: true
 
 # ==============================================================================
 # SUBSTITUTIONS - Configuration Variables
 # ==============================================================================
 substitutions:
-  # ip_addr default (${ip_base}1) is set in _shared/networked_base.yaml. It is a
-  # placeholder, not a per-unit address — override it here before enabling manual_ip.
-  # Override here only if this device type needs a different subnet offset.
+  # Network mode, read by packages that need a router network.
+  network_mode: lan
 
 # ==============================================================================
-# API & REMOTE ACCESS - Home Assistant Integration
+# API & REMOTE ACCESS - Home Assistant (REMOVED — No-HA LAN mode)
 # ==============================================================================
-api:
-  reboot_timeout: 0s    # Disable auto-reboot if not using a Home Assistant server
-  #reboot_timeout: 5min  # Reboot the device if no connection to Home Assistant for 5 minutes
-# Optional: Physical button on GPIO for WiFi reset (uncomment if needed)
-# binary_sensor:
-#   - platform: gpio
-#     pin:
-#       number: GPIO0  # Change to your button pin
-#       mode: INPUT_PULLUP
-#       inverted: true
-#     name: "Physical WiFi Reset Button"
-#     on_press:
-#       then:
-#         - button.press: wifi_reset_button
+# _shared/networked_base.yaml provides api: with a 5-min reboot timer that would
+# reboot this device every 5 min with no HA client; !remove strips it so the
+# device runs pure LAN. OTA and the web UI still work. dashboard_import needs
+# api:, so it lives in configs/home_assistant.yaml only. To use Home Assistant,
+# switch main.yaml to configs/home_assistant.yaml.
+api: !remove
 
 # ==============================================================================
-# Golf Hit Script - ESPHome/Home Assistant integration
+# Golf Hit Script - stub (no Home Assistant on this LAN)
 # ==============================================================================
 script:
   - id: esphome_hit_script
-    mode: single  # Prevent overlapping hits
-    then:
-       # Send Home Assistant event
-      - homeassistant.event:
-          event: esphome.golf-hit
-          data:
-            address: !lambda 'return id(device_id);'
-            player: !lambda 'return id(ir_command);'
-            points: ${default_points}
+    mode: parallel
+    then: []

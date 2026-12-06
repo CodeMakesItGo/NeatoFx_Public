@@ -1,0 +1,68 @@
+# ==============================================================================
+# HOME ASSISTANT GOLF CONFIGURATION  (HA server on the LAN)
+# ==============================================================================
+# Joins a WiFi router where a Home Assistant server IS present (internet
+# optional). Keeps the native ESPHome api: so HA can control the device and
+# receive the esphome.golf-hit events fired below.
+#
+# Use this when:      router present, Home Assistant server on the LAN
+# Use networked.yaml instead when: router present but NO HA server (No-HA LAN)
+# Use standalone.yaml instead when: device runs its own AP (no router)
+# ==============================================================================
+
+# Shared base packages — common to all NEATO-FX devices
+packages:
+  networked_base: !include ../../../_shared/networked_base.yaml
+  network_sensors: !include ../../../_shared/network_sensors.yaml
+  firmware_update: !include ../../../_shared/firmware_update.yaml
+
+# ==============================================================================
+# DASHBOARD IMPORT - Made for ESPHome
+# ==============================================================================
+dashboard_import:
+  package_import_url: github://CodeMakesItGo/NeatoFx_Public/Golf/NeatoGolf/main.yaml@main
+  import_full_config: true
+
+# Serial provisioning (Made for ESPHome requirement)
+improv_serial:
+
+# ==============================================================================
+# SUBSTITUTIONS - Configuration Variables
+# ==============================================================================
+substitutions:
+  # Network mode, read by packages that need a router network.
+  network_mode: home_assistant
+
+# ==============================================================================
+# API & REMOTE ACCESS - Home Assistant
+# ==============================================================================
+# _shared/networked_base.yaml provides api: with a 5-min reboot timer if no HA
+# client connects. A Home Assistant server is expected on the LAN, so the
+# connection stays up and the timer never fires.
+
+# ==============================================================================
+# Golf Hit Script - Home Assistant event
+# ==============================================================================
+# run_hit_script (main.yaml) calls esphome_hit_script on every hit; only this
+# config fires a real event — networked.yaml and standalone.yaml stub it.
+script:
+  - id: esphome_hit_script
+    mode: parallel  # never drop a fast follow-up hit
+    then:
+      - homeassistant.event:
+          event: esphome.golf-hit
+          data:
+            address: !lambda 'return id(device_id);'
+            player: !lambda 'return id(ir_command);'
+            points: ${default_points}
+
+# ==============================================================================
+# FIRMWARE UPDATES - OTA via HTTP
+# ==============================================================================
+# Update channel firmware/${update_channel}/ (set in main.yaml); the manifest
+# is written by tools/release.py.
+update:
+  - platform: http_request
+    id: firmware_update_check
+    name: "Firmware Update"
+    source: https://raw.githubusercontent.com/CodeMakesItGo/NeatoFx_Public/main/firmware/${update_channel}/manifest.json
