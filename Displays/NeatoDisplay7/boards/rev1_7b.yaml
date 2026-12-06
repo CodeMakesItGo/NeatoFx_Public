@@ -88,11 +88,11 @@ esphome:
 esp32:
   board: esp32-s3-devkitc-1
   variant: esp32s3
+  cpu_frequency: 240MHZ
   flash_size: 16MB
   framework:
     type: esp-idf
-    sdkconfig_options:
-      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+    # sdkconfig_options: none — CPU speed is esp32: cpu_frequency above.
       # KEEP THIS LIST MINIMAL. boards/rev1.yaml's extra cache / PSRAM options
       # were found on this board (DigTown 7B build) to crash-loop or blank the
       # panel with mipi_rgb's PSRAM framebuffer - do NOT copy them over:

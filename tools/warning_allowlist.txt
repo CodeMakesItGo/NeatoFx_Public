@@ -5,7 +5,7 @@
 
 # Strapping-pin warnings: board layouts are fixed hardware (e.g. GPIO5 LED
 # strip on Target rev3, GPIO0 on Audio50); ESPHome flags these on every build.
-^WARNING GPIO\d+ is a strapping PIN
+(?i)^WARNING GPIO\d+ is a strapping pin
 
 # Display boards use GPIO19/20 by design (no USB-Serial-JTAG on these units);
 # fixed hardware, flagged on every NeatoDisplay build.

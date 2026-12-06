@@ -39,7 +39,7 @@ dashboard_import:
 # only Improv transport left and this product keeps its own copy. BT
 # coexistence wants modem sleep, so `light` is restored here too; the blaster
 # is outbound-only in play (gun_fired events), so inbound latency is harmless.
-esp32_improv:
+improv_ble:
   authorizer: none  # Allow BLE provisioning without physical authorization button
 
 wifi:

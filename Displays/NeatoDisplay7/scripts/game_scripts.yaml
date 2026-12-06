@@ -104,7 +104,7 @@ interval:
     then:
       - lambda: |-
           // Only run idle check when game is active
-          if (lv_obj_has_flag(id(game_screen), LV_OBJ_FLAG_HIDDEN)) return;
+          if (lv_obj_is_hidden(id(game_screen))) return;
           if (id(game_over_active)) return;
           int current = (int)id(player_shot_sensor).state;
           if (current != id(last_shot_count)) {

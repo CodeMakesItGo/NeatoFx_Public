@@ -42,13 +42,9 @@ script:
             - light.turn_on:
                 id: led_strip
                 effect: "None"
-            - if:
-                condition:
-                  lambda: 'return id(led_strip_color_preset) != nullptr;'
-                then:
-                  - select.set:
-                      id: led_strip_color_preset
-                      option: !lambda 'return id(led_strip_color_preset).current_option();'
+            - select.set:
+                id: led_strip_color_preset
+                option: !lambda 'return id(led_strip_color_preset).current_option();'
           else:
             - light.turn_on:
                 id: led_strip

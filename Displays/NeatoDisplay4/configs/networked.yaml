@@ -348,7 +348,7 @@ script:
           condition:
             lambda: |-
               return id(ha_player_active).state
-                  && lv_obj_has_flag(id(game_screen), LV_OBJ_FLAG_HIDDEN);
+                  && lv_obj_is_hidden(id(game_screen));
           then:
             - logger.log:
                 level: WARN
@@ -424,7 +424,7 @@ script:
             lambda: |-
               return value > 0 && !id(game_over_active)
                   && !id(ha_sync_grace) && id(ha_player_active).state
-                  && !lv_obj_has_flag(id(boot_screen), LV_OBJ_FLAG_HIDDEN);
+                  && !lv_obj_is_hidden(id(boot_screen));
           then:
             - lvgl.label.update:
                 id: [player_score, player_score_shadow]
@@ -622,7 +622,7 @@ binary_sensor:
           args:
             - 'x ? "ON" : "off"'
             - 'id(ha_sync_grace) ? "YES-ignoring-as-stale" : "no"'
-            - 'lv_obj_has_flag(id(game_screen), LV_OBJ_FLAG_HIDDEN) ? "yes" : "no"'
+            - 'lv_obj_is_hidden(id(game_screen)) ? "yes" : "no"'
       - if:
           condition:
             lambda: 'return x && id(ha_sync_grace);'
